@@ -20,7 +20,7 @@ let cachedClient: SupabaseClient | null = null;
 
 function cleanEnvValue(value: unknown): string {
   if (typeof value !== 'string') return '';
-  const trimmed = value.trim();
+  const trimmed = value.replace(/[\r\n\t]/g, '').trim();
   if (
     (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
     (trimmed.startsWith("'") && trimmed.endsWith("'"))
@@ -28,6 +28,29 @@ function cleanEnvValue(value: unknown): string {
     return trimmed.slice(1, -1).trim();
   }
   return trimmed;
+}
+
+function normalizeSupabaseUrl(raw: string): string {
+  const cleaned = cleanEnvValue(raw).replace(/\s+/g, '');
+  if (!cleaned) return '';
+
+  // Si alguien pegó la URL del panel (https://supabase.com/dashboard/project/<ref>), convertirla a la URL real de API
+  const dashboardMatch = cleaned.match(
+    /^https?:\/\/(?:app\.)?supabase\.com\/dashboard\/project\/([a-z0-9]+)/i
+  );
+  if (dashboardMatch) {
+    return `https://${dashboardMatch[1]}.supabase.co`;
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === 'https:' || parsed.hostname === 'localhost') {
+      return parsed.origin;
+    }
+  } catch {
+    // URL inválida
+  }
+  return cleaned;
 }
 
 function readSupabaseEnv(): { url: string; anonKey: string } {
@@ -75,13 +98,17 @@ function readSupabaseEnv(): { url: string; anonKey: string } {
   }
 
   // Guardia de seguridad: nunca aceptar claves privadas sb_secret_ en el navegador
-  if (rawKey.startsWith('sb_secret_')) {
-    rawKey = '';
+  const cleanKey = rawKey.replace(/\s+/g, '');
+  if (cleanKey.startsWith('sb_secret_')) {
+    return {
+      url: normalizeSupabaseUrl(rawUrl),
+      anonKey: '',
+    };
   }
 
   return {
-    url: rawUrl,
-    anonKey: rawKey,
+    url: normalizeSupabaseUrl(rawUrl),
+    anonKey: cleanKey,
   };
 }
 

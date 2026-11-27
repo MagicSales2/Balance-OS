@@ -1,6 +1,6 @@
 import { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { SupabaseAuthUser } from '../../types/balance';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabaseClient';
+import { getSupabaseClient, getSupabaseConfigInfo, isSupabaseConfigured } from '../supabaseClient';
 
 /**
  * Servicio de autenticación con Supabase Auth (correo y contraseña).
@@ -51,7 +51,10 @@ export function translateSupabaseAuthError(rawMessage: string): string {
     return 'Demasiados intentos recientes. Espera un momento antes de volver a intentarlo.';
   }
   if (msg.includes('failed to fetch') || msg.includes('network')) {
-    return 'No fue posible conectar con Supabase. Verifica tu conexión a internet.';
+    const host = getSupabaseConfigInfo().urlOrigin?.replace(/^https?:\/\//, '');
+    return host
+      ? `No fue posible conectar con Supabase (${host}). Verifica que VITE_SUPABASE_URL esté bien escrita en GitHub Secrets y que tu navegador no bloquee la conexión.`
+      : 'No fue posible conectar con Supabase. Verifica tu conexión a internet.';
   }
   return rawMessage || 'Ocurrió un error inesperado al autenticar con Supabase.';
 }
