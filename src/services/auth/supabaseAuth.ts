@@ -207,7 +207,9 @@ export async function requestPasswordReset(email: string): Promise<AuthActionRes
 
   try {
     const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined;
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : undefined;
     const { error } = await client.auth.resetPasswordForEmail(cleanEmail, {
       redirectTo,
     });
