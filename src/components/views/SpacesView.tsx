@@ -4,26 +4,26 @@ import {
   ArchiveRestore,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  CalendarDays,
   Check,
   Edit3,
   Plus,
   SlidersHorizontal,
-  Target,
   Trash2,
 } from 'lucide-react';
 import {
   AccentTone,
-  ActivityEntry,
   Commitment,
   DailyIntention,
+  EvolutionPoint,
   FinanceMovement,
   LibraryEntry,
   LifeSpace,
   NavSection,
+  RelationshipInteraction,
+  RelationshipPerson,
   SpaceIconName,
   SpaceRhythm,
+  UserPreferences,
 } from '../../types/balance';
 import { Modal } from '../ui/Modal';
 import {
@@ -32,20 +32,48 @@ import {
   TONE_OPTIONS,
   TONE_STYLES,
 } from '../ui/SpaceIcon';
+import { SpaceDetailPage } from './SpaceDetailPage';
 
 interface SpacesViewProps {
   spaces: LifeSpace[];
+  selectedSpaceId: string | null;
+  onSelectSpace: (id: string | null) => void;
   intentions: DailyIntention[];
   commitments: Commitment[];
   library: LibraryEntry[];
   movements: FinanceMovement[];
-  activity: ActivityEntry[];
-  onUpdateSpace: (updated: LifeSpace) => void;
+  evolution: EvolutionPoint[];
+  relationshipPeople: RelationshipPerson[];
+  relationshipInteractions: RelationshipInteraction[];
+  relationshipCategories: string[];
+  currency: UserPreferences['currency'];
+  onUpdateSpace: (updated: LifeSpace, previousName?: string) => void;
   onAddSpace: (space: LifeSpace) => void;
   onArchiveSpace: (id: string, archived: boolean) => void;
   onDeleteSpace: (id: string) => void;
   onMoveSpace: (id: string, direction: 'prev' | 'next') => void;
+  onToggleIntention: (id: string) => void;
+  onAddIntention: (title: string, spaceId: string, timeWindow?: string) => void;
+  onUpdateIntention: (updated: DailyIntention) => void;
+  onDeleteIntention: (id: string) => void;
+  onToggleCommitment: (id: string) => void;
+  onAddCommitment: (commitment: Commitment) => void;
+  onUpdateCommitment: (updated: Commitment) => void;
+  onDeleteCommitment: (id: string) => void;
+  onAddNote: (entry: LibraryEntry) => void;
+  onUpdateNote: (updated: LibraryEntry) => void;
+  onDeleteNote: (id: string) => void;
+  onAddMovement: (movement: FinanceMovement) => void;
+  onDeleteMovement: (id: string) => void;
+  onAddRelationshipPerson: (person: RelationshipPerson) => void;
+  onUpdateRelationshipPerson: (updated: RelationshipPerson) => void;
+  onDeleteRelationshipPerson: (id: string) => void;
+  onUpdateRelationshipInteraction: (updated: RelationshipInteraction) => void;
+  onDeleteRelationshipInteraction: (id: string) => void;
+  onAddRelationshipCategory: (category: string) => void;
+  onDeleteRelationshipCategory: (category: string) => void;
   onNavigate: (section: NavSection) => void;
+  onAskAi: (prompt: string) => void;
 }
 
 const RHYTHM_FILTERS: Array<'Todos' | SpaceRhythm> = [
@@ -58,24 +86,51 @@ const RHYTHM_FILTERS: Array<'Todos' | SpaceRhythm> = [
 
 export function SpacesView({
   spaces,
+  selectedSpaceId,
+  onSelectSpace,
   intentions,
   commitments,
   library,
   movements,
-  activity,
+  evolution,
+  relationshipPeople,
+  relationshipInteractions,
+  relationshipCategories,
+  currency,
   onUpdateSpace,
   onAddSpace,
   onArchiveSpace,
   onDeleteSpace,
   onMoveSpace,
+  onToggleIntention,
+  onAddIntention,
+  onUpdateIntention,
+  onDeleteIntention,
+  onToggleCommitment,
+  onAddCommitment,
+  onUpdateCommitment,
+  onDeleteCommitment,
+  onAddNote,
+  onUpdateNote,
+  onDeleteNote,
+  onAddMovement,
+  onDeleteMovement,
+  onAddRelationshipPerson,
+  onUpdateRelationshipPerson,
+  onDeleteRelationshipPerson,
+  onUpdateRelationshipInteraction,
+  onDeleteRelationshipInteraction,
+  onAddRelationshipCategory,
+  onDeleteRelationshipCategory,
   onNavigate,
+  onAskAi,
 }: SpacesViewProps) {
   const [customizeMode, setCustomizeMode] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [filterRhythm, setFilterRhythm] = useState<'Todos' | SpaceRhythm>('Todos');
 
-  const [inspectingSpaceId, setInspectingSpaceId] = useState<string | null>(null);
   const [editingSpace, setEditingSpace] = useState<LifeSpace | null>(null);
+  const [editingOriginalName, setEditingOriginalName] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [creatingOpen, setCreatingOpen] = useState(false);
@@ -87,8 +142,6 @@ export function SpacesView({
   const [newObjectiveInput, setNewObjectiveInput] = useState('');
   const [showCreateExtra, setShowCreateExtra] = useState(false);
   const [showEditExtra, setShowEditExtra] = useState(false);
-
-  const [newObjectiveInDetail, setNewObjectiveInDetail] = useState('');
 
   const sortedSpaces = useMemo(
     () => [...spaces].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -111,9 +164,9 @@ export function SpacesView({
     return base.filter((s) => s.rhythm === filterRhythm);
   }, [showArchived, archivedSpaces, activeSpaces, filterRhythm]);
 
-  const inspectingSpace = useMemo(
-    () => spaces.find((s) => s.id === inspectingSpaceId) ?? null,
-    [spaces, inspectingSpaceId]
+  const selectedSpace = useMemo(
+    () => spaces.find((s) => s.id === selectedSpaceId) ?? null,
+    [spaces, selectedSpaceId]
   );
 
   const getSpaceRelations = (space: LifeSpace) => {
@@ -125,31 +178,80 @@ export function SpacesView({
     );
     const spaceNotes = library.filter((n) => n.spaceName === space.name);
     const spaceMovements = movements.filter((m) => m.spaceName === space.name);
-    const spaceActivity = activity.filter((a) => a.spaceName === space.name);
 
     return {
       activitiesCount: spaceIntentions.length + spaceCommitments.length,
       notesCount: spaceNotes.length,
       objectivesCount: space.objectives.length,
-      recordsCount: spaceMovements.length + spaceActivity.length,
       spaceIntentions,
       spaceCommitments,
       spaceNotes,
       spaceMovements,
-      spaceActivity,
     };
   };
+
+  // Destination page view when a space is opened
+  if (selectedSpace) {
+    const rel = getSpaceRelations(selectedSpace);
+    return (
+      <SpaceDetailPage
+        space={selectedSpace}
+        allSpaces={spaces}
+        intentions={rel.spaceIntentions}
+        allIntentions={intentions}
+        commitments={rel.spaceCommitments}
+        notes={rel.spaceNotes}
+        movements={rel.spaceMovements}
+        allMovements={movements}
+        evolution={evolution}
+        relationshipPeople={relationshipPeople}
+        relationshipInteractions={relationshipInteractions}
+        relationshipCategories={relationshipCategories}
+        currency={currency}
+        onBack={() => onSelectSpace(null)}
+        onUpdateSpace={onUpdateSpace}
+        onArchiveSpace={onArchiveSpace}
+        onDeleteSpace={onDeleteSpace}
+        onToggleIntention={onToggleIntention}
+        onAddIntention={onAddIntention}
+        onUpdateIntention={onUpdateIntention}
+        onDeleteIntention={onDeleteIntention}
+        onToggleCommitment={onToggleCommitment}
+        onAddCommitment={onAddCommitment}
+        onUpdateCommitment={onUpdateCommitment}
+        onDeleteCommitment={onDeleteCommitment}
+        onAddNote={onAddNote}
+        onUpdateNote={onUpdateNote}
+        onDeleteNote={onDeleteNote}
+        onAddMovement={onAddMovement}
+        onDeleteMovement={onDeleteMovement}
+        onAddRelationshipPerson={onAddRelationshipPerson}
+        onUpdateRelationshipPerson={onUpdateRelationshipPerson}
+        onDeleteRelationshipPerson={onDeleteRelationshipPerson}
+        onUpdateRelationshipInteraction={onUpdateRelationshipInteraction}
+        onDeleteRelationshipInteraction={onDeleteRelationshipInteraction}
+        onAddRelationshipCategory={onAddRelationshipCategory}
+        onDeleteRelationshipCategory={onDeleteRelationshipCategory}
+        onNavigate={onNavigate}
+        onAskAi={onAskAi}
+      />
+    );
+  }
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSpace || !editingSpace.name.trim()) return;
-    onUpdateSpace({
-      ...editingSpace,
-      name: editingSpace.name.trim(),
-      intention: editingSpace.intention.trim(),
-    });
+    onUpdateSpace(
+      {
+        ...editingSpace,
+        name: editingSpace.name.trim(),
+        intention: editingSpace.intention.trim(),
+      },
+      editingOriginalName
+    );
     setEditingSpace(null);
     setConfirmDeleteId(null);
+    setShowEditExtra(false);
   };
 
   const handleCreateSpace = (e: React.FormEvent) => {
@@ -171,7 +273,7 @@ export function SpacesView({
       iconName: newIcon,
       objectives: newObjectiveInput.trim() ? [newObjectiveInput.trim()] : [],
       activeNotes: 0,
-      weeklyFocusShare: 5,
+      weeklyFocusShare: 0,
       visible: true,
       archived: false,
       sortOrder: maxOrder + 1,
@@ -184,23 +286,6 @@ export function SpacesView({
     setNewObjectiveInput('');
     setShowCreateExtra(false);
     setCreatingOpen(false);
-  };
-
-  const handleAddObjectiveInDetail = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inspectingSpace || !newObjectiveInDetail.trim()) return;
-    onUpdateSpace({
-      ...inspectingSpace,
-      objectives: [...inspectingSpace.objectives, newObjectiveInDetail.trim()],
-    });
-    setNewObjectiveInDetail('');
-  };
-
-  const handleRemoveObjective = (space: LifeSpace, idx: number) => {
-    onUpdateSpace({
-      ...space,
-      objectives: space.objectives.filter((_, i) => i !== idx),
-    });
   };
 
   return (
@@ -266,7 +351,7 @@ export function SpacesView({
         </div>
       )}
 
-      {/* Filter Bar: Active vs Archived + Rhythm */}
+      {/* Filter Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1.5 p-1 bg-white border border-[#E5EAE8] rounded-xl w-fit max-w-full">
           {RHYTHM_FILTERS.map((rhythm) => {
@@ -353,7 +438,12 @@ export function SpacesView({
             return (
               <article
                 key={space.id}
-                className="bg-white border border-[#E5EAE8] hover:border-[#CFD9D6] rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors"
+                onClick={() => {
+                  if (!customizeMode) onSelectSpace(space.id);
+                }}
+                className={`bg-white border border-[#E5EAE8] hover:border-[#C5D3D0] rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors ${
+                  customizeMode ? '' : 'cursor-pointer'
+                }`}
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
@@ -374,8 +464,10 @@ export function SpacesView({
                     {!customizeMode ? (
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setEditingSpace(space);
+                          setEditingOriginalName(space.name);
                           setConfirmDeleteId(null);
                         }}
                         aria-label={`Editar ${space.name}`}
@@ -412,11 +504,32 @@ export function SpacesView({
                   </p>
                 </div>
 
-                {/* Footer: counts + access or customize actions */}
+                {/* Footer */}
                 <div className="pt-4 border-t border-[#EFF2F1] space-y-3">
                   <p className="text-xs text-[#768482] tabular-nums">
-                    {rel.activitiesCount} actividades · {rel.notesCount} notas ·{' '}
-                    {rel.objectivesCount} objetivos
+                    {space.id === 'relaciones' ? (
+                      relationshipPeople.length > 0 ? (
+                        <>
+                          {relationshipPeople.length}{' '}
+                          {relationshipPeople.length === 1 ? 'persona' : 'personas'} ·{' '}
+                          {relationshipInteractions.length}{' '}
+                          {relationshipInteractions.length === 1
+                            ? 'interacción'
+                            : 'interacciones'}{' '}
+                          · {rel.objectivesCount} objetivos
+                        </>
+                      ) : (
+                        <>
+                          Memoria relacional activa · {rel.activitiesCount} pendientes ·{' '}
+                          {rel.objectivesCount} objetivos
+                        </>
+                      )
+                    ) : (
+                      <>
+                        {rel.activitiesCount} pendientes · {rel.notesCount} notas ·{' '}
+                        {rel.objectivesCount} objetivos
+                      </>
+                    )}
                   </p>
 
                   {customizeMode ? (
@@ -425,6 +538,7 @@ export function SpacesView({
                         type="button"
                         onClick={() => {
                           setEditingSpace(space);
+                          setEditingOriginalName(space.name);
                           setConfirmDeleteId(null);
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F7F8F7] text-[#172121] hover:bg-[#ECF4F5] hover:text-[#135D66] transition-colors cursor-pointer"
@@ -456,6 +570,7 @@ export function SpacesView({
                           type="button"
                           onClick={() => {
                             setEditingSpace(space);
+                            setEditingOriginalName(space.name);
                             setConfirmDeleteId(space.id);
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#8C4A4A] hover:bg-[#FAF1F1] transition-colors cursor-pointer"
@@ -467,19 +582,20 @@ export function SpacesView({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setInspectingSpaceId(space.id)}
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer ${tone.softText}`}
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.softText}`}
                       >
                         <span>Abrir espacio</span>
                         <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      </span>
 
                       {space.archived && (
                         <button
                           type="button"
-                          onClick={() => onArchiveSpace(space.id, false)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onArchiveSpace(space.id, false);
+                          }}
                           className="inline-flex items-center gap-1 text-xs font-medium text-[#135D66] hover:underline cursor-pointer"
                         >
                           <ArchiveRestore className="w-3.5 h-3.5" />
@@ -495,230 +611,7 @@ export function SpacesView({
         </div>
       )}
 
-      {/* Modal: Explorar espacio (Actividades, notas, objetivos y registros) */}
-      <Modal
-        open={Boolean(inspectingSpace)}
-        onClose={() => {
-          setInspectingSpaceId(null);
-          setNewObjectiveInDetail('');
-        }}
-        title={inspectingSpace ? inspectingSpace.name : ''}
-        subtitle={inspectingSpace ? `${inspectingSpace.rhythm} · ${inspectingSpace.intention}` : ''}
-        maxWidthClass="max-w-2xl"
-      >
-        {inspectingSpace && (() => {
-          const rel = getSpaceRelations(inspectingSpace);
-          const tone = TONE_STYLES[inspectingSpace.tone];
-
-          return (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#EFF2F1]">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center ${tone.iconBg} ${tone.iconText}`}
-                  >
-                    <SpaceIcon name={inspectingSpace.iconName} className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs text-[#768482]">
-                    {rel.activitiesCount} actividades · {rel.notesCount} notas ·{' '}
-                    {rel.recordsCount} registros
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = inspectingSpace;
-                    setInspectingSpaceId(null);
-                    setEditingSpace(target);
-                    setConfirmDeleteId(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#F7F8F7] text-[#172121] hover:bg-[#ECF4F5] hover:text-[#135D66] transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Personalizar espacio</span>
-                </button>
-              </div>
-
-              {/* Objetivos */}
-              <section className="space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#172121]">
-                  <Target className="w-4 h-4 text-[#135D66]" />
-                  <span>Objetivos e intenciones</span>
-                </div>
-                {inspectingSpace.objectives.length === 0 ? (
-                  <p className="text-xs text-[#768482]">
-                    Aún no hay objetivos definidos en este espacio.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {inspectingSpace.objectives.map((obj, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#F7F8F7] text-sm text-[#172121]"
-                      >
-                        <span>{obj}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveObjective(inspectingSpace, idx)}
-                          aria-label="Quitar objetivo"
-                          className="text-xs text-[#768482] hover:text-[#8C4A4A] cursor-pointer shrink-0"
-                        >
-                          Quitar
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <form onSubmit={handleAddObjectiveInDetail} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newObjectiveInDetail}
-                    onChange={(e) => setNewObjectiveInDetail(e.target.value)}
-                    placeholder="Añadir un nuevo objetivo personal..."
-                    className="flex-1 px-3 py-2 text-xs bg-white border border-[#E5EAE8] rounded-xl text-[#172121] focus:outline-none focus:border-[#135D66]"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#ECF4F5] text-[#135D66] hover:bg-[#DFEEF0] transition-colors cursor-pointer shrink-0"
-                  >
-                    Añadir
-                  </button>
-                </form>
-              </section>
-
-              {/* Actividades y compromisos */}
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#172121]">
-                    <CalendarDays className="w-4 h-4 text-[#5E8371]" />
-                    <span>Actividades y compromisos</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInspectingSpaceId(null);
-                      onNavigate('planificacion');
-                    }}
-                    className="text-xs font-medium text-[#135D66] hover:underline cursor-pointer"
-                  >
-                    Ir a Planificación
-                  </button>
-                </div>
-
-                {rel.activitiesCount === 0 ? (
-                  <p className="text-xs text-[#768482] bg-[#FAFBFB] rounded-xl p-3.5">
-                    Sin actividades programadas por ahora en este espacio.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {rel.spaceIntentions.map((item) => (
-                      <div
-                        key={item.id}
-                        className="px-3.5 py-2.5 rounded-xl bg-[#FAFBFB] border border-[#EFF2F1] flex items-center justify-between gap-3 text-xs"
-                      >
-                        <span className={item.completed ? 'line-through text-[#768482]' : 'text-[#172121]'}>
-                          {item.title}
-                        </span>
-                        <span className="font-mono text-[#768482] shrink-0">
-                          {item.timeWindow}
-                        </span>
-                      </div>
-                    ))}
-                    {rel.spaceCommitments.map((com) => (
-                      <div
-                        key={com.id}
-                        className="px-3.5 py-2.5 rounded-xl bg-[#FAFBFB] border border-[#EFF2F1] flex items-center justify-between gap-3 text-xs"
-                      >
-                        <span className="text-[#172121]">{com.title}</span>
-                        <span className="font-mono text-[#135D66] shrink-0">
-                          {com.dateLabel} · {com.startTime}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {/* Notas y registros relacionados */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#172121]">
-                      <BookOpen className="w-4 h-4 text-[#7D71A8]" />
-                      <span>Notas en biblioteca</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInspectingSpaceId(null);
-                        onNavigate('biblioteca');
-                      }}
-                      className="text-xs font-medium text-[#135D66] hover:underline cursor-pointer"
-                    >
-                      Abrir
-                    </button>
-                  </div>
-                  {rel.spaceNotes.length === 0 ? (
-                    <p className="text-xs text-[#768482] bg-[#FAFBFB] rounded-xl p-3">
-                      Aún no hay notas vinculadas.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {rel.spaceNotes.map((note) => (
-                        <li
-                          key={note.id}
-                          className="text-xs text-[#4E5D5B] bg-[#FAFBFB] rounded-xl px-3 py-2"
-                        >
-                          <p className="font-medium text-[#172121]">{note.title}</p>
-                          <p className="text-[11px] text-[#768482] mt-0.5">
-                            {note.category} · {note.updatedAt}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                <section className="space-y-2.5">
-                  <p className="text-sm font-semibold text-[#172121]">
-                    Registros relacionados
-                  </p>
-                  {rel.recordsCount === 0 ? (
-                    <p className="text-xs text-[#768482] bg-[#FAFBFB] rounded-xl p-3">
-                      Sin registros recientes en este espacio.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {rel.spaceMovements.map((mov) => (
-                        <li
-                          key={mov.id}
-                          className="text-xs text-[#4E5D5B] bg-[#FAFBFB] rounded-xl px-3 py-2 flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate">{mov.concept}</span>
-                          <span className="font-mono text-[#172121] shrink-0">
-                            {mov.type === 'ingreso' ? '+' : '−'}${mov.amount}
-                          </span>
-                        </li>
-                      ))}
-                      {rel.spaceActivity.map((act) => (
-                        <li
-                          key={act.id}
-                          className="text-xs text-[#4E5D5B] bg-[#FAFBFB] rounded-xl px-3 py-2"
-                        >
-                          <p className="text-[#172121]">{act.description}</p>
-                          <p className="text-[11px] text-[#768482] mt-0.5">{act.timeLabel}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </div>
-            </div>
-          );
-        })()}
-      </Modal>
-
-      {/* Modal: Editar / Personalizar espacio */}
+      {/* Modal: Editar / Personalizar espacio (from grid quick icon) */}
       <Modal
         open={Boolean(editingSpace)}
         onClose={() => {
@@ -835,7 +728,6 @@ export function SpacesView({
               </div>
             )}
 
-            {/* Archive / Delete section */}
             <div className="pt-3 border-t border-[#EFF2F1] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <button

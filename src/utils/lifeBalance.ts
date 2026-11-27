@@ -10,7 +10,9 @@ import {
   LifeBalanceSnapshot,
   LifeBalanceSourceSignal,
   LifeSpace,
+  RelationshipInteraction,
 } from '../types/balance';
+import { getMoodDisplayLabel, getMoodScore } from './moodAnalytics';
 
 export const SIGNAL_LABELS: Record<LifeBalanceSourceSignal, string> = {
   energia: 'Energía física y mental',
@@ -30,6 +32,7 @@ export interface LiveBalanceInput {
   evolution: EvolutionPoint[];
   movements: FinanceMovement[];
   library: LibraryEntry[];
+  relationshipInteractions?: RelationshipInteraction[];
 }
 
 const PERIOD_LABELS: Record<LifeBalancePeriod, string> = {
@@ -142,8 +145,17 @@ export function buildLifeBalanceSnapshot(
     };
   }
 
-  const { energy, hasWellbeingCheckIn, spaces, intentions, commitments, evolution, movements, library } =
-    input;
+  const {
+    energy,
+    hasWellbeingCheckIn,
+    spaces,
+    intentions,
+    commitments,
+    evolution,
+    movements,
+    library,
+    relationshipInteractions = [],
+  } = input;
 
   const countFor = (spaceIds: string[], spaceNames: string[]) => {
     const intCount = intentions.filter((i) => spaceIds.includes(i.spaceId)).length;
@@ -161,28 +173,57 @@ export function buildLifeBalanceSnapshot(
   const joyStats = countFor(['vida-disfrute'], ['Vida y disfrute']);
   const wellStats = countFor(['bienestar'], ['Bienestar']);
 
+  const latestEvolution = evolution.length > 0 ? evolution[evolution.length - 1] : null;
+  const recentMoodAvg =
+    evolution.length > 0
+      ? evolution
+          .slice(-5)
+          .reduce(
+            (acc, p) => acc + (p.moodScore ?? getMoodScore(p.mood, p.customMoodText)),
+            0
+          ) / Math.min(evolution.length, 5)
+      : null;
+
   const physicalBase =
     energy.physical > 0
       ? energy.physical * 17
-      : evolution.length > 0
-        ? evolution[evolution.length - 1].physical * 8.5
+      : latestEvolution
+        ? latestEvolution.physical * 8.5
         : 28;
 
-  const mentalOrMoodBase =
-    hasWellbeingCheckIn && energy.mental > 0
-      ? energy.mental * 16 + (['Muy bien', 'Bien'].includes(energy.emotionalLabel) ? 10 : 0)
-      : evolution.length > 0
-        ? evolution[evolution.length - 1].calm * 8.5
+  const todayMoodScore = getMoodScore(energy.emotionalLabel, energy.customMoodText);
+
+  const mentalOrMoodBase = hasWellbeingCheckIn
+    ? energy.mental > 0
+      ? (energy.mental * 18 + todayMoodScore * 9.2) / 2
+      : todayMoodScore * 9.2
+    : recentMoodAvg !== null
+      ? recentMoodAvg * 9
+      : latestEvolution
+        ? latestEvolution.calm * 8.5
         : 28;
 
   const workPresence = clamp(
     28 + workStats.intCount * 10 + workStats.comCount * 10 + workStats.objCount * 5 + workStats.libCount * 4
   );
 
+  const relTotalSignals =
+    relStats.intCount +
+    relStats.comCount +
+    relStats.libCount +
+    relStats.objCount +
+    relationshipInteractions.length;
+
   const relationsPresence =
-    relStats.intCount + relStats.comCount + relStats.libCount + relStats.objCount === 0
+    relTotalSignals === 0
       ? 22
-      : clamp(24 + relStats.intCount * 14 + relStats.comCount * 14 + relStats.libCount * 8);
+      : clamp(
+          26 +
+            relStats.intCount * 12 +
+            relStats.comCount * 12 +
+            relStats.libCount * 6 +
+            relationshipInteractions.length * 14
+        );
 
   const financePresence =
     movements.length === 0 ? 22 : clamp(30 + movements.length * 12);
@@ -217,8 +258,12 @@ export function buildLifeBalanceSnapshot(
       softBg: '#F3F1F8',
       sourceSignals: ['estado_emocional', 'energia'],
       exampleContext: hasWellbeingCheckIn
-        ? `Estado de ánimo actual: ${energy.emotionalLabel}${energy.customMoodText ? ` (${energy.customMoodText})` : ''}.`
-        : 'Aún no registras tu estado emocional de hoy.',
+        ? `Estado de ánimo actual: ${getMoodDisplayLabel(energy.emotionalLabel, energy.customMoodText)}${
+            evolution.length > 1 ? ` · ${evolution.length} registros en tu historial.` : '.'
+          }`
+        : latestEvolution?.mood
+          ? `Último ánimo registrado: ${getMoodDisplayLabel(latestEvolution.mood, latestEvolution.customMoodText)} (${evolution.length} registro(s)).`
+          : 'Aún no registras tu estado emocional de hoy.',
     },
     {
       id: 'trabajo-proyectos',
@@ -239,9 +284,11 @@ export function buildLifeBalanceSnapshot(
       softBg: '#F0F3F6',
       sourceSignals: ['tiempo_dedicado', 'actividades'],
       exampleContext:
-        relStats.intCount + relStats.comCount > 0
-          ? `${relStats.intCount + relStats.comCount} actividades registradas en este espacio.`
-          : 'Sin actividades registradas aún en Relaciones y conexiones.',
+        relationshipInteractions.length > 0
+          ? `${relationshipInteractions.length} interacción(es) real(es) en tu memoria relacional.`
+          : relStats.intCount + relStats.comCount > 0
+            ? `${relStats.intCount + relStats.comCount} actividades registradas en este espacio.`
+            : 'Sin actividades ni interacciones registradas aún en Relaciones y conexiones.',
     },
     {
       id: 'finanzas',

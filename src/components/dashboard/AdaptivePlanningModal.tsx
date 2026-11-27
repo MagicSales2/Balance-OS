@@ -11,6 +11,7 @@ import {
 interface AdaptivePlanningModalProps {
   open: boolean;
   scope: AdaptiveScope;
+  initialMessage?: string | null;
   onClose: () => void;
   context: AdaptiveContextSnapshot;
   onApplyReorganization: (
@@ -50,6 +51,7 @@ interface DialogueTurn {
 export function AdaptivePlanningModal({
   open,
   scope,
+  initialMessage,
   onClose,
   context,
   onApplyReorganization,
@@ -64,14 +66,33 @@ export function AdaptivePlanningModal({
   const [editTime, setEditTime] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setInput('');
-      setTurns([]);
+    if (!open) return;
+
+    setInput('');
+    setEditingId(null);
+
+    const trimmed = initialMessage?.trim();
+    if (trimmed) {
+      setTurns([{ id: `u-${Date.now()}`, sender: 'user', text: trimmed }]);
       setSuggestions(null);
-      setEditingId(null);
-      setIsThinking(false);
+      setIsThinking(true);
+      const timer = setTimeout(() => {
+        const result = interpretAndPlan(context, trimmed, scope);
+        setTurns([
+          { id: `u-${Date.now() - 1}`, sender: 'user', text: trimmed },
+          { id: `a-${Date.now()}`, sender: 'assistant', text: result.assistantReply },
+        ]);
+        setSuggestions(result.suggestions);
+        setIsThinking(false);
+      }, 320);
+      return () => clearTimeout(timer);
     }
-  }, [open, scope]);
+
+    setTurns([]);
+    setSuggestions(null);
+    setIsThinking(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, scope, initialMessage]);
 
   useEffect(() => {
     if (!open) return;

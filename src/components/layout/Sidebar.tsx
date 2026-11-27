@@ -2,14 +2,19 @@ import React from 'react';
 import {
   Activity,
   BookMarked,
+  BookOpen,
   CalendarDays,
-  Home,
+  Cloud,
+  CloudOff,
+  LayoutDashboard,
   LayoutGrid,
+  MessageSquare,
+  RefreshCw,
   Settings,
   Wallet,
   X,
 } from 'lucide-react';
-import { NavSection } from '../../types/balance';
+import { CloudSyncState, NavSection, SupabaseAuthUser } from '../../types/balance';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -17,13 +22,20 @@ interface SidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   userName: string;
+  userCity?: string;
+  personalMotto?: string;
+  authUser?: SupabaseAuthUser | null;
+  syncState?: CloudSyncState;
+  onOpenAuth?: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'inicio', label: 'Inicio', icon: Home },
+  { id: 'inicio', label: 'Inicio', icon: MessageSquare },
+  { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
   { id: 'espacios', label: 'Mis espacios', icon: LayoutGrid },
   { id: 'planificacion', label: 'Planificación', icon: CalendarDays },
   { id: 'evolucion', label: 'Mi evolución', icon: Activity },
+  { id: 'diario', label: 'Mi diario', icon: BookOpen },
   { id: 'finanzas', label: 'Finanzas', icon: Wallet },
   { id: 'biblioteca', label: 'Mi biblioteca', icon: BookMarked },
   { id: 'configuracion', label: 'Configuración', icon: Settings },
@@ -35,6 +47,11 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
   userName,
+  userCity,
+  personalMotto,
+  authUser,
+  syncState,
+  onOpenAuth,
 }: SidebarProps) {
   const handleNav = (id: NavSection) => {
     onSelectSection(id);
@@ -91,20 +108,73 @@ export function Sidebar({
       </nav>
 
       <div className="px-5 py-5 border-t border-[#E5EAE8] space-y-3 shrink-0">
-        <p className="text-[12px] leading-relaxed text-[#52605E]">
-          “No se trata de hacer más cosas. Se trata de construir una vida que realmente quieras vivir.”
+        <p className="text-[12px] leading-relaxed text-[#52605E] line-clamp-3">
+          “{personalMotto?.trim() || 'No se trata de hacer más cosas. Se trata de construir una vida que realmente quieras vivir.'}”
         </p>
         <div className="flex items-center gap-2.5 pt-1">
           <div className="w-8 h-8 rounded-full bg-[#EEF4F0] text-[#5E8371] flex items-center justify-center text-xs font-semibold shrink-0">
-            {(userName.trim() || 'B').slice(0, 1).toUpperCase()}
+            {(userName.trim() || authUser?.email || 'B').slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0">
             <p className="text-xs font-medium text-[#172121] truncate">
-              {userName.trim() || 'Perfil personal'}
+              {userName.trim() || authUser?.name || 'Perfil personal'}
             </p>
-            <p className="text-[11px] text-[#768482] truncate">Medellín, Colombia</p>
+            <p className="text-[11px] text-[#768482] truncate">
+              {authUser?.email || userCity?.trim() || 'Medellín, Colombia'}
+            </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (authUser) {
+              handleNav('configuracion');
+            } else {
+              onCloseMobile();
+              onOpenAuth?.();
+            }
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7F8F7] hover:bg-[#ECF4F5] border border-[#E5EAE8] text-left transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0 text-[11px] font-medium text-[#4E5D5B]">
+            {authUser ? (
+              syncState?.status === 'syncing' || syncState?.status === 'hydrating' ? (
+                <RefreshCw className="w-3.5 h-3.5 text-[#135D66] animate-spin shrink-0" />
+              ) : syncState?.status === 'offline' || syncState?.status === 'error' ? (
+                <CloudOff className="w-3.5 h-3.5 text-[#B08A54] shrink-0" />
+              ) : (
+                <Cloud className="w-3.5 h-3.5 text-[#5E8371] shrink-0" />
+              )
+            ) : (
+              <Cloud className="w-3.5 h-3.5 text-[#135D66] shrink-0" />
+            )}
+            <span className="truncate">
+              {authUser
+                ? syncState?.status === 'syncing'
+                  ? 'Sincronizando...'
+                  : syncState?.status === 'hydrating'
+                  ? 'Cargando nube...'
+                  : syncState?.status === 'offline'
+                  ? 'Respaldo offline'
+                  : syncState?.status === 'error'
+                  ? 'Revisar sincronización'
+                  : 'Nube activa'
+                : 'Conectar cuenta'}
+            </span>
+          </span>
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              !authUser
+                ? 'bg-[#B9C5C2]'
+                : syncState?.status === 'error' || syncState?.status === 'offline'
+                ? 'bg-[#B08A54]'
+                : syncState?.status === 'syncing' || syncState?.status === 'hydrating'
+                ? 'bg-[#135D66]'
+                : 'bg-[#5E8371]'
+            }`}
+          />
+        </button>
       </div>
     </div>
   );
