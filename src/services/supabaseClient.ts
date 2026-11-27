@@ -7,8 +7,8 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
  * - Solo utiliza variables públicas autorizadas por Vite:
  *   VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (o clave pública publishable).
  * - NUNCA se utiliza ni expone SUPABASE_SERVICE_ROLE_KEY en el frontend.
- * - Usa acceso estático directo `import.meta.env.VITE_*` (sin optional chaining `?.`)
- *   para garantizar el reemplazo correcto de Vite tanto en dev como en producción.
+ * - Combina `define` de Vite (__SUPABASE_URL__ / __SUPABASE_ANON_KEY__) con
+ *   `import.meta.env.VITE_*` para asegurar disponibilidad tanto en dev como en producción.
  */
 
 let cachedClient: SupabaseClient | null = null;
@@ -18,16 +18,29 @@ function readSupabaseEnv(): { url: string; anonKey: string } {
   let rawKey = '';
 
   try {
-    rawUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
-    rawKey =
-      import.meta.env.VITE_SUPABASE_ANON_KEY ||
-      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
-      '';
+    if (typeof __SUPABASE_URL__ !== 'undefined' && __SUPABASE_URL__) {
+      rawUrl = __SUPABASE_URL__;
+    }
+    if (typeof __SUPABASE_ANON_KEY__ !== 'undefined' && __SUPABASE_ANON_KEY__) {
+      rawKey = __SUPABASE_ANON_KEY__;
+    }
   } catch {
     // Entorno CLI / Node fuera de Vite
-    rawUrl = '';
-    rawKey = '';
+  }
+
+  try {
+    if (!rawUrl) {
+      rawUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
+    }
+    if (!rawKey) {
+      rawKey =
+        import.meta.env.VITE_SUPABASE_ANON_KEY ||
+        import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+        import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
+        '';
+    }
+  } catch {
+    // Entorno CLI / Node fuera de Vite
   }
 
   return {

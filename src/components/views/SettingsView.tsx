@@ -440,8 +440,10 @@ export function SettingsView({
 
           <span
             className={`text-[11px] font-medium px-2.5 py-1 rounded-lg w-fit ${
-              !authUser
-                ? 'bg-[#F2F5F4] text-[#4E5D5B]'
+              !supabaseConfigured
+                ? 'bg-[#FAF8F2] text-[#8A6D3B]'
+                : !authUser
+                ? 'bg-[#ECF4F5] text-[#135D66]'
                 : syncState.status === 'error'
                 ? 'bg-[#FDF2F2] text-[#9F4A4A]'
                 : syncState.status === 'offline'
@@ -452,7 +454,7 @@ export function SettingsView({
             {!supabaseConfigured
               ? 'Entorno local (sin variables de Supabase)'
               : !authUser
-              ? 'Sesión local · Sin conectar'
+              ? 'Supabase conectado · Inicia sesión'
               : syncState.status === 'syncing'
               ? 'Sincronizando cambios...'
               : syncState.status === 'hydrating'
