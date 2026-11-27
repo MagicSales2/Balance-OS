@@ -7,21 +7,33 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
  * - Solo utiliza variables públicas autorizadas por Vite:
  *   VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (o clave pública publishable).
  * - NUNCA se utiliza ni expone SUPABASE_SERVICE_ROLE_KEY en el frontend.
- * - Acceso literal a `import.meta.env.VITE_*` para que Vite inyecte correctamente
- *   las variables tanto en desarrollo como en compilación de producción.
+ * - Usa acceso estático directo `import.meta.env.VITE_*` (sin optional chaining `?.`)
+ *   para garantizar el reemplazo correcto de Vite tanto en dev como en producción.
  */
 
 let cachedClient: SupabaseClient | null = null;
 
 function readSupabaseEnv(): { url: string; anonKey: string } {
-  const url = String(import.meta.env?.VITE_SUPABASE_URL ?? '').trim();
-  const anonKey = String(
-    import.meta.env?.VITE_SUPABASE_ANON_KEY ??
-      import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY ??
-      import.meta.env?.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ??
-      ''
-  ).trim();
-  return { url, anonKey };
+  let rawUrl = '';
+  let rawKey = '';
+
+  try {
+    rawUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
+    rawKey =
+      import.meta.env.VITE_SUPABASE_ANON_KEY ||
+      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
+      '';
+  } catch {
+    // Entorno CLI / Node fuera de Vite
+    rawUrl = '';
+    rawKey = '';
+  }
+
+  return {
+    url: String(rawUrl).trim(),
+    anonKey: String(rawKey).trim(),
+  };
 }
 
 export function getSupabaseConfigInfo(): {
