@@ -17,7 +17,7 @@ import {
 import { StoredMigrationMarker } from '../../services/storage/localToSupabaseMigration';
 import { StorageHealthInfo } from '../../services/storage/types';
 import { DEFAULT_PRIVACY_PREFERENCES } from '../../services/storage/localStorageAdapter';
-import { isSupabaseConfigured } from '../../services/supabaseClient';
+import { getSupabaseConfigInfo } from '../../services/supabaseClient';
 import {
   CloudSyncState,
   PrivacyMemoryPreferences,
@@ -81,7 +81,9 @@ export function SettingsView({
   const [confirmResetStep, setConfirmResetStep] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
-  const supabaseConfigured = isSupabaseConfigured();
+  const supabaseInfo = getSupabaseConfigInfo();
+  const supabaseConfigured = supabaseInfo.configured;
+  const supabaseHost = supabaseInfo.urlOrigin?.replace(/^https?:\/\//, '') ?? null;
 
   useEffect(() => {
     setForm({
@@ -470,7 +472,9 @@ export function SettingsView({
         {!authUser ? (
           <div className="space-y-3">
             <p className="text-xs text-[#52605E] leading-relaxed">
-              Inicia sesión con correo y contraseña para usar Supabase como almacenamiento principal protegido por políticas RLS, conservando LocalStorage como caché y respaldo offline. Google Sheets sigue funcionando de forma independiente.
+              {supabaseConfigured && supabaseHost
+                ? `Proyecto conectado (${supabaseHost}). Inicia sesión o crea una cuenta con correo y contraseña para usar Supabase como almacenamiento principal protegido por RLS, conservando LocalStorage como caché offline.`
+                : 'Inicia sesión con correo y contraseña para usar Supabase como almacenamiento principal protegido por políticas RLS, conservando LocalStorage como caché y respaldo offline. Google Sheets sigue funcionando de forma independiente.'}
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
               <button

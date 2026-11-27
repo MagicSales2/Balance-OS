@@ -13,7 +13,7 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from '../../services/auth/supabaseAuth';
-import { isSupabaseConfigured } from '../../services/supabaseClient';
+import { getSupabaseConfigInfo } from '../../services/supabaseClient';
 import { SupabaseAuthUser } from '../../types/balance';
 import { Modal } from '../ui/Modal';
 
@@ -43,7 +43,8 @@ export function SupabaseAuthModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const configured = isSupabaseConfigured();
+  const configInfo = getSupabaseConfigInfo();
+  const configured = configInfo.configured;
 
   useEffect(() => {
     if (!open) return;
@@ -154,6 +155,9 @@ export function SupabaseAuthModal({
                   VITE_SUPABASE_ANON_KEY
                 </code>{' '}
                 y ejecuta <code className="font-mono text-[11px]">supabase/schema.sql</code> en tu proyecto Supabase.
+              </p>
+              <p className="text-[11px] text-[#7A6234]">
+                Estado detectado: URL {configInfo.hasUrl ? 'OK' : 'no detectada'} · Clave pública {configInfo.hasAnonKey ? 'OK' : 'no detectada'}.
               </p>
             </div>
           </div>
