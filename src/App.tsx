@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AiAssistantDrawer } from './components/ai/AiAssistantDrawer';
-import { MigrationModal } from './components/auth/MigrationModal';
 import { AuthModalMode, SupabaseAuthModal } from './components/auth/SupabaseAuthModal';
 import { AdaptivePlanningModal } from './components/dashboard/AdaptivePlanningModal';
 import { Sidebar } from './components/layout/Sidebar';
@@ -21,7 +20,7 @@ import { STORAGE_SCHEMA_VERSION } from './services/storage/localStorageAdapter';
 import {
   getMigrationMarker,
   inspectLocalData,
-  StoredMigrationMarker,
+  migrateLocalToSupabase,
 } from './services/storage/localToSupabaseMigration';
 import { BalanceDataState } from './services/storage/types';
 import {
@@ -126,21 +125,19 @@ export default function App() {
     initialSnapshot.relationshipCategories
   );
 
-  // Supabase Auth, Cloud Sync & Migration state
+  // Sesión de cuenta y sincronización automática en segundo plano
   const [authUser, setAuthUser] = useState<SupabaseAuthUser | null>(null);
   const [syncState, setSyncState] = useState<CloudSyncState>(() =>
     balanceRepository.getSyncState()
   );
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
-  const [migrationModalOpen, setMigrationModalOpen] = useState(false);
-  const [migrationSnapshot, setMigrationSnapshot] = useState<BalanceDataState>(initialSnapshot);
-  const [hasRemoteDataForMigration, setHasRemoteDataForMigration] = useState(false);
-  const [migrationMarker, setMigrationMarker] = useState<StoredMigrationMarker | null>(null);
 
   const cloudHydratedUserRef = useRef<string | null>(null);
   const prevSyncedSnapshotRef = useRef<BalanceDataState | null>(null);
   const skipNextCloudSyncRef = useRef(false);
+  const manuallyEditedDiaryIdsRef = useRef<Set<string>>(new Set());
+  const deletedAutoDiaryDateRef = useRef<string | null>(null);
 
   const applyDomainSnapshot = useCallback((snap: BalanceDataState) => {
     setPreferences(snap.preferences);
@@ -230,49 +227,55 @@ export default function App() {
     return balanceRepository.subscribeSyncState(setSyncState);
   }, []);
 
-  // Suscripción a Supabase Auth (correo y contraseña) — independiente de Google Sheets OAuth
+  // Suscripción a sesión de cuenta — hidratación y migración silenciosa automática
   useEffect(() => {
     const unsubscribe = subscribeSupabaseAuth((user) => {
       setAuthUser(user);
       if (!user) {
         cloudHydratedUserRef.current = null;
         prevSyncedSnapshotRef.current = null;
-        setMigrationMarker(null);
         balanceRepository.setActiveUser(null);
         return;
       }
 
       balanceRepository.setActiveUser(user.id);
-      setMigrationMarker(getMigrationMarker(user.id));
 
       if (cloudHydratedUserRef.current === user.id) return;
       cloudHydratedUserRef.current = user.id;
 
-      // Inspeccionar respaldo local ANTES de hidratar desde la nube (sin modificar LocalStorage)
+      // Inspeccionar respaldo local antes de hidratar (sin eliminar LocalStorage)
       const localInspection = inspectLocalData();
       const preLoginLocal = localInspection.snapshot;
-      setMigrationSnapshot(preLoginLocal);
 
-      void balanceRepository.pullFromCloud(user.id).then((res) => {
+      void balanceRepository.pullFromCloud(user.id).then(async (res) => {
         if (!res.ok || !res.state) {
-          // Respaldo offline intacto; habilitamos diff sync cuando regrese la conexión
           prevSyncedSnapshotRef.current = preLoginLocal;
           return;
         }
 
-        const existingMarker = getMigrationMarker(user.id);
-        setHasRemoteDataForMigration(res.hasRemoteData);
-
         if (res.hasRemoteData) {
-          // Supabase es la fuente principal de verdad
+          // La nube es la fuente principal de verdad
           skipNextCloudSyncRef.current = true;
           prevSyncedSnapshotRef.current = res.state;
           applyDomainSnapshot(res.state);
         } else {
-          // Cuenta nueva en Supabase: conservar vista local actual y ofrecer migración verificable
+          // Cuenta nueva: migrar silenciosamente los datos locales existentes sin duplicados
           prevSyncedSnapshotRef.current = preLoginLocal;
+          const existingMarker = getMigrationMarker(user.id);
           if (localInspection.hasMeaningfulData && !existingMarker) {
-            setMigrationModalOpen(true);
+            const report = await migrateLocalToSupabase({
+              userId: user.id,
+              localSnapshot: preLoginLocal,
+              strategy: 'merge',
+            });
+            if (report.ok) {
+              const refreshed = await balanceRepository.pullFromCloud(user.id);
+              if (refreshed.ok && refreshed.state) {
+                skipNextCloudSyncRef.current = true;
+                prevSyncedSnapshotRef.current = refreshed.state;
+                applyDomainSnapshot(refreshed.state);
+              }
+            }
           }
         }
       });
@@ -281,7 +284,7 @@ export default function App() {
     return unsubscribe;
   }, [applyDomainSnapshot]);
 
-  // Persistencia unificada: LocalStorage como caché/respaldo + diff sync incremental a Supabase
+  // Persistencia automática en tiempo real: caché local inmediato + guardado incremental en la nube
   useEffect(() => {
     balanceRepository.saveAll(currentStateSnapshot);
 
@@ -302,17 +305,58 @@ export default function App() {
     prevSyncedSnapshotRef.current = currentStateSnapshot;
   }, [currentStateSnapshot, authUser]);
 
-  // Al recuperar conectividad tras modo offline, sincronizar cambios pendientes automáticamente
+  // Flush inmediato al cambiar/cerrar pestaña + actualización silenciosa al volver + reintento online
   useEffect(() => {
     if (!authUser) return;
+
     const handleOnline = () => {
-      if (balanceRepository.getSyncState().pendingChanges) {
+      if (balanceRepository.hasPendingSync()) {
         void balanceRepository.forceFullSyncToCloud(authUser.id, currentStateSnapshot);
       }
     };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void balanceRepository.flushPendingSync(authUser.id);
+      } else if (
+        document.visibilityState === 'visible' &&
+        !balanceRepository.hasPendingSync()
+      ) {
+        void balanceRepository.pullFromCloud(authUser.id).then((res) => {
+          if (res.ok && res.hasRemoteData && res.state && !balanceRepository.hasPendingSync()) {
+            skipNextCloudSyncRef.current = true;
+            prevSyncedSnapshotRef.current = res.state;
+            applyDomainSnapshot(res.state);
+          }
+        });
+      }
+    };
+
+    const handlePageHide = () => {
+      void balanceRepository.flushPendingSync(authUser.id);
+    };
+
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, [authUser, currentStateSnapshot]);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [authUser, currentStateSnapshot, applyDomainSnapshot]);
+
+  // Reintento automático silencioso si hubo un error temporal de red
+  useEffect(() => {
+    if (!authUser || syncState.status !== 'error') return;
+    const retryTimer = setTimeout(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void balanceRepository.forceFullSyncToCloud(authUser.id, currentStateSnapshot);
+      }
+    }, 12000);
+    return () => clearTimeout(retryTimer);
+  }, [authUser, syncState.status, currentStateSnapshot]);
 
   const compactMemory = useMemo(
     () =>
@@ -591,16 +635,72 @@ export default function App() {
     });
   };
 
+  // Diario automático en tiempo real: sintetiza y actualiza el resumen de hoy sin requerir clics manuales
+  useEffect(() => {
+    if (preferences.privacy?.allowAutoDiary === false) return;
+    const todayKey = formatCurrentDateMeta().dateKey;
+    if (deletedAutoDiaryDateRef.current === todayKey) return;
+
+    const hasRealActivityToday =
+      hasWellbeingCheckIn ||
+      intentions.length > 0 ||
+      movements.length > 0 ||
+      conversations.length > 0 ||
+      relationshipInteractions.length > 0;
+    if (!hasRealActivityToday) return;
+
+    setDiary((prev) => {
+      const existing = prev.find((d) => d.dateKey === todayKey && d.aiGenerated);
+      if (existing && manuallyEditedDiaryIdsRef.current.has(existing.id)) {
+        return prev;
+      }
+
+      const candidate = synthesizeTodayDiaryEntry({
+        existingEntry: existing,
+        memory: compactMemory,
+      });
+
+      if (
+        existing &&
+        existing.summary === candidate.summary &&
+        existing.moodLabel === candidate.moodLabel &&
+        existing.energyNote === candidate.energyNote &&
+        existing.productivityNote === candidate.productivityNote &&
+        existing.weakAreaNote === candidate.weakAreaNote
+      ) {
+        return prev;
+      }
+
+      if (existing) {
+        return prev.map((d) => (d.id === existing.id ? candidate : d));
+      }
+      return [candidate, ...prev];
+    });
+  }, [
+    preferences.privacy?.allowAutoDiary,
+    hasWellbeingCheckIn,
+    intentions.length,
+    movements.length,
+    conversations.length,
+    relationshipInteractions.length,
+    compactMemory,
+  ]);
+
   const handleAddDiaryEntry = (entry: DiaryEntry) => {
     setDiary((prev) => [entry, ...prev]);
     logActivity(`Nueva entrada en Mi diario (${entry.dateLabel}).`, 'Bienestar');
   };
 
   const handleUpdateDiaryEntry = (updated: DiaryEntry) => {
+    manuallyEditedDiaryIdsRef.current.add(updated.id);
     setDiary((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
   };
 
   const handleDeleteDiaryEntry = (id: string) => {
+    const target = diary.find((d) => d.id === id);
+    if (target?.aiGenerated) {
+      deletedAutoDiaryDateRef.current = target.dateKey;
+    }
     setDiary((prev) => prev.filter((d) => d.id !== id));
   };
 
@@ -914,25 +1014,14 @@ export default function App() {
   };
 
   const handleSignOutSupabase = async () => {
+    if (authUser) {
+      await balanceRepository.flushPendingSync(authUser.id);
+    }
     await signOutSupabase();
     cloudHydratedUserRef.current = null;
     prevSyncedSnapshotRef.current = null;
     balanceRepository.setActiveUser(null);
     setAuthUser(null);
-    setMigrationMarker(null);
-  };
-
-  const handleForceSyncCloud = async () => {
-    if (!authUser) {
-      return { ok: false, error: 'Inicia sesión en Supabase para sincronizar.' };
-    }
-    return balanceRepository.forceFullSyncToCloud(authUser.id, currentStateSnapshot);
-  };
-
-  const handleOpenMigrationModal = () => {
-    const localInspection = inspectLocalData();
-    setMigrationSnapshot(localInspection.snapshot);
-    setMigrationModalOpen(true);
   };
 
   const handleAskAi = (prompt: string) => {
@@ -1140,7 +1229,6 @@ export default function App() {
             <DiaryView
               entries={diary}
               memory={compactMemory}
-              onRefreshTodayDiary={() => handleSyncTodayDiary({})}
               onAddEntry={handleAddDiaryEntry}
               onUpdateEntry={handleUpdateDiaryEntry}
               onDeleteEntry={handleDeleteDiaryEntry}
@@ -1203,15 +1291,12 @@ export default function App() {
               }}
               authUser={authUser}
               syncState={syncState}
-              migrationMarker={migrationMarker}
               onSavePreferences={setPreferences}
               onExportBackup={handleExportBackup}
               onClearConversations={handleClearConversations}
               onResetAllData={handleResetAllData}
               onOpenAuthModal={handleOpenAuthModal}
               onSignOutSupabase={handleSignOutSupabase}
-              onForceSyncCloud={handleForceSyncCloud}
-              onOpenMigrationModal={handleOpenMigrationModal}
             />
           )}
         </main>
@@ -1258,26 +1343,6 @@ export default function App() {
         initialMode={authModalMode}
         defaultName={preferences.name}
       />
-
-      {authUser && (
-        <MigrationModal
-          open={migrationModalOpen}
-          onClose={() => setMigrationModalOpen(false)}
-          userId={authUser.id}
-          userEmail={authUser.email}
-          localSnapshot={migrationSnapshot}
-          hasExistingRemoteData={hasRemoteDataForMigration}
-          onMigrationVerified={async () => {
-            setMigrationMarker(getMigrationMarker(authUser.id));
-            const refreshed = await balanceRepository.pullFromCloud(authUser.id);
-            if (refreshed.ok && refreshed.state) {
-              skipNextCloudSyncRef.current = true;
-              prevSyncedSnapshotRef.current = refreshed.state;
-              applyDomainSnapshot(refreshed.state);
-            }
-          }}
-        />
-      )}
     </div>
   );
 }

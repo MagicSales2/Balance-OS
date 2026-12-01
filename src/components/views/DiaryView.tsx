@@ -6,7 +6,6 @@ import {
   Download,
   Edit3,
   Plus,
-  RefreshCw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ import { Modal } from '../ui/Modal';
 interface DiaryViewProps {
   entries: DiaryEntry[];
   memory: CompactUserMemory;
-  onRefreshTodayDiary: () => void;
   onAddEntry: (entry: DiaryEntry) => void;
   onUpdateEntry: (updated: DiaryEntry) => void;
   onDeleteEntry: (id: string) => void;
@@ -61,7 +59,6 @@ function formatDateKeyLabel(dateKey: string): string {
 export function DiaryView({
   entries,
   memory,
-  onRefreshTodayDiary,
   onAddEntry,
   onUpdateEntry,
   onDeleteEntry,
@@ -219,8 +216,8 @@ export function DiaryView({
           </h1>
           <p className="text-sm text-[#52605E] mt-1">
             {hasEntries
-              ? `${entries.length} entrada(s) registrada(s) entre notas manuales y resúmenes diarios`
-              : 'Escribe tu día manualmente o deja que Balance OS lo resuma a partir de tu actividad'}
+              ? `${entries.length} entrada(s) · Tu resumen del día se actualiza automáticamente con tu actividad`
+              : 'Tu resumen diario se construye solo a medida que registras tu día o conversas en Inicio'}
           </p>
         </div>
 
@@ -257,18 +254,10 @@ export function DiaryView({
           <button
             type="button"
             onClick={handleOpenManualModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E5EAE8] text-xs font-medium text-[#135D66] hover:border-[#135D66] transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#135D66] text-white text-xs font-medium hover:bg-[#0E4950] transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nueva entrada</span>
-          </button>
-          <button
-            type="button"
-            onClick={onRefreshTodayDiary}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#135D66] text-white text-xs font-medium hover:bg-[#0E4950] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Resumir hoy</span>
           </button>
         </div>
       </div>
@@ -336,22 +325,15 @@ export function DiaryView({
             Tu diario empieza hoy
           </p>
           <p className="text-sm text-[#52605E] max-w-md mx-auto">
-            Puedes escribir una entrada breve por tu cuenta o generar automáticamente el resumen de hoy con tus avances y conversaciones.
+            En cuanto registres tu estado, completes pendientes o converses en Inicio, tu resumen del día aparecerá aquí automáticamente. También puedes escribir una nota personal cuando quieras.
           </p>
           <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={handleOpenManualModal}
-              className="px-4 py-2 rounded-xl text-xs font-medium bg-white border border-[#E5EAE8] text-[#135D66] hover:border-[#135D66] cursor-pointer"
-            >
-              Escribir entrada manual
-            </button>
-            <button
-              type="button"
-              onClick={onRefreshTodayDiary}
               className="px-4 py-2 rounded-xl text-xs font-medium bg-[#135D66] text-white hover:bg-[#0E4950] cursor-pointer"
             >
-              Crear resumen de hoy
+              Escribir nota personal
             </button>
           </div>
         </section>

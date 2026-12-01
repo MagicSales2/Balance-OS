@@ -130,9 +130,9 @@ export function SupabaseAuthModal({
 
   const subtitle =
     mode === 'login'
-      ? 'Sincroniza tus espacios, diario, objetivos y finanzas en Supabase.'
+      ? 'Accede a tu cuenta para mantener tus espacios, diario, objetivos y finanzas guardados automáticamente.'
       : mode === 'signup'
-      ? 'Cada usuario cuenta con aislamiento privado mediante políticas RLS.'
+      ? 'Tu cuenta es privada y todo lo que registres se guarda en tiempo real.'
       : 'Te enviaremos un correo para definir una nueva contraseña.';
 
   return (
@@ -336,12 +336,12 @@ export function SupabaseAuthModal({
             )}
             <span className="inline-flex items-center gap-1 text-[11px] text-[#768482]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#5E8371]" />
-              Privado (RLS)
+              Cuenta privada
             </span>
           </div>
 
           <p className="text-[11px] text-[#768482] leading-relaxed pt-2 border-t border-[#EFF2F1]">
-            Tus datos locales se conservan como respaldo offline y podrás migrarlos a tu cuenta sin duplicados.
+            Cualquier registro previo en este dispositivo se conservará automáticamente al entrar.
           </p>
         </div>
       )}

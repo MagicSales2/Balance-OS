@@ -179,9 +179,13 @@ class BalanceRepository {
     }
   }
 
+  hasPendingSync(): boolean {
+    return Boolean(this.debounceTimer || this.pendingLatestState || this.syncState.pendingChanges);
+  }
+
   /**
-   * Encola una sincronización diferencial con debounce suave (450ms) para agrupar
-   * ediciones rápidas sin bloquear la interfaz y mantener consistencia secuencial.
+   * Encola una sincronización diferencial con debounce corto (250ms) para guardar
+   * automáticamente en tiempo real sin bloquear la interfaz y manteniendo orden secuencial.
    */
   scheduleDiffSync(userId: string, prev: BalanceDataState, next: BalanceDataState): void {
     if (!userId || !isSupabaseConfigured()) return;
@@ -203,18 +207,30 @@ class BalanceRepository {
     }
 
     this.debounceTimer = setTimeout(() => {
-      const base = this.pendingBaseState;
-      const latest = this.pendingLatestState;
-      this.pendingBaseState = null;
-      this.pendingLatestState = null;
+      void this.flushPendingSync(userId);
+    }, 250);
+  }
+
+  /**
+   * Ejecuta de inmediato cualquier cambio pendiente en cola (al cambiar de pestaña o salir).
+   */
+  async flushPendingSync(userId: string): Promise<void> {
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
+    }
+    const base = this.pendingBaseState;
+    const latest = this.pendingLatestState;
+    this.pendingBaseState = null;
+    this.pendingLatestState = null;
 
-      if (!base || !latest || this.activeUserId !== userId) return;
+    if (!base || !latest || this.activeUserId !== userId) return;
 
-      this.syncQueue = this.syncQueue.then(async () => {
-        await this.executeDiffSync(userId, base, latest);
-      });
-    }, 450);
+    const run = this.syncQueue.then(async () => {
+      await this.executeDiffSync(userId, base, latest);
+    });
+    this.syncQueue = run;
+    await run;
   }
 
   private async executeDiffSync(

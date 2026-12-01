@@ -4,12 +4,11 @@ import {
   BookMarked,
   BookOpen,
   CalendarDays,
-  Cloud,
   CloudOff,
   LayoutDashboard,
   LayoutGrid,
+  LogIn,
   MessageSquare,
-  RefreshCw,
   Settings,
   Wallet,
   X,
@@ -125,56 +124,30 @@ export function Sidebar({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (authUser) {
-              handleNav('configuracion');
-            } else {
+        {!authUser ? (
+          <button
+            type="button"
+            onClick={() => {
               onCloseMobile();
               onOpenAuth?.();
-            }
-          }}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7F8F7] hover:bg-[#ECF4F5] border border-[#E5EAE8] text-left transition-colors cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-2 min-w-0 text-[11px] font-medium text-[#4E5D5B]">
-            {authUser ? (
-              syncState?.status === 'syncing' || syncState?.status === 'hydrating' ? (
-                <RefreshCw className="w-3.5 h-3.5 text-[#135D66] animate-spin shrink-0" />
-              ) : syncState?.status === 'offline' || syncState?.status === 'error' ? (
-                <CloudOff className="w-3.5 h-3.5 text-[#B08A54] shrink-0" />
-              ) : (
-                <Cloud className="w-3.5 h-3.5 text-[#5E8371] shrink-0" />
-              )
-            ) : (
-              <Cloud className="w-3.5 h-3.5 text-[#135D66] shrink-0" />
-            )}
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#ECF4F5] hover:bg-[#DFEEF0] text-[#135D66] text-xs font-medium transition-colors cursor-pointer"
+          >
+            <LogIn className="w-3.5 h-3.5 shrink-0" />
+            <span>Iniciar sesión</span>
+          </button>
+        ) : syncState?.status === 'offline' || syncState?.status === 'error' ? (
+          <button
+            type="button"
+            onClick={() => handleNav('configuracion')}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-[#FAF8F2] border border-[#E9DFC8] text-left text-[11px] font-medium text-[#8A6D3B] cursor-pointer"
+          >
+            <CloudOff className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
-              {authUser
-                ? syncState?.status === 'syncing'
-                  ? 'Sincronizando...'
-                  : syncState?.status === 'hydrating'
-                  ? 'Cargando nube...'
-                  : syncState?.status === 'offline'
-                  ? 'Respaldo offline'
-                  : syncState?.status === 'error'
-                  ? 'Revisar sincronización'
-                  : 'Nube activa'
-                : 'Conectar cuenta'}
+              {syncState.status === 'offline' ? 'Sin conexión (respaldo activo)' : 'Reconectando...'}
             </span>
-          </span>
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              !authUser
-                ? 'bg-[#B9C5C2]'
-                : syncState?.status === 'error' || syncState?.status === 'offline'
-                ? 'bg-[#B08A54]'
-                : syncState?.status === 'syncing' || syncState?.status === 'hydrating'
-                ? 'bg-[#135D66]'
-                : 'bg-[#5E8371]'
-            }`}
-          />
-        </button>
+          </button>
+        ) : null}
       </div>
     </div>
   );

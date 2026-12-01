@@ -2,22 +2,17 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Check,
-  Cloud,
-  CloudOff,
-  CloudUpload,
   Database,
   Download,
   LogIn,
   LogOut,
-  RefreshCw,
   RotateCcw,
   Shield,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
-import { StoredMigrationMarker } from '../../services/storage/localToSupabaseMigration';
 import { StorageHealthInfo } from '../../services/storage/types';
 import { DEFAULT_PRIVACY_PREFERENCES } from '../../services/storage/localStorageAdapter';
-import { getSupabaseConfigInfo } from '../../services/supabaseClient';
 import {
   CloudSyncState,
   PrivacyMemoryPreferences,
@@ -42,15 +37,12 @@ interface SettingsViewProps {
   dataSummary: StoredDataSummary;
   authUser: SupabaseAuthUser | null;
   syncState: CloudSyncState;
-  migrationMarker: StoredMigrationMarker | null;
   onSavePreferences: (next: UserPreferences) => void;
   onExportBackup: () => void;
   onClearConversations: () => void;
   onResetAllData: () => void;
   onOpenAuthModal: (mode: 'login' | 'signup') => void;
   onSignOutSupabase: () => Promise<void>;
-  onForceSyncCloud: () => Promise<{ ok: boolean; error?: string }>;
-  onOpenMigrationModal: () => void;
 }
 
 export function SettingsView({
@@ -59,15 +51,12 @@ export function SettingsView({
   dataSummary,
   authUser,
   syncState,
-  migrationMarker,
   onSavePreferences,
   onExportBackup,
   onClearConversations,
   onResetAllData,
   onOpenAuthModal,
   onSignOutSupabase,
-  onForceSyncCloud,
-  onOpenMigrationModal,
 }: SettingsViewProps) {
   const [form, setForm] = useState<UserPreferences>({
     ...preferences,
@@ -80,10 +69,6 @@ export function SettingsView({
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [confirmResetStep, setConfirmResetStep] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [manualSyncBusy, setManualSyncBusy] = useState(false);
-  const supabaseInfo = getSupabaseConfigInfo();
-  const supabaseConfigured = supabaseInfo.configured;
-  const supabaseHost = supabaseInfo.urlOrigin?.replace(/^https?:\/\//, '') ?? null;
 
   useEffect(() => {
     setForm({
@@ -422,59 +407,17 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Cuenta y sincronización en Supabase */}
+      {/* Tu cuenta */}
       <section className="bg-white border border-[#E5EAE8] rounded-2xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {authUser ? (
-              syncState.status === 'offline' || syncState.status === 'error' ? (
-                <CloudOff className="w-4 h-4 text-[#B08A54]" />
-              ) : (
-                <Cloud className="w-4 h-4 text-[#135D66]" />
-              )
-            ) : (
-              <Cloud className="w-4 h-4 text-[#135D66]" />
-            )}
-            <h2 className="text-base font-semibold text-[#172121]">
-              Cuenta y sincronización (Supabase)
-            </h2>
-          </div>
-
-          <span
-            className={`text-[11px] font-medium px-2.5 py-1 rounded-lg w-fit ${
-              !supabaseConfigured
-                ? 'bg-[#FAF8F2] text-[#8A6D3B]'
-                : !authUser
-                ? 'bg-[#ECF4F5] text-[#135D66]'
-                : syncState.status === 'error'
-                ? 'bg-[#FDF2F2] text-[#9F4A4A]'
-                : syncState.status === 'offline'
-                ? 'bg-[#FAF8F2] text-[#8A6D3B]'
-                : 'bg-[#EEF4F0] text-[#2E4D3E]'
-            }`}
-          >
-            {!supabaseConfigured
-              ? 'Entorno local (sin variables de Supabase)'
-              : !authUser
-              ? 'Supabase conectado · Inicia sesión'
-              : syncState.status === 'syncing'
-              ? 'Sincronizando cambios...'
-              : syncState.status === 'hydrating'
-              ? 'Cargando desde Supabase...'
-              : syncState.status === 'offline'
-              ? 'Modo offline (respaldo local activo)'
-              : syncState.status === 'error'
-              ? 'Error de sincronización'
-              : 'Sincronizado con Supabase'}
-          </span>
+        <div className="flex items-center gap-2">
+          <UserCheck className="w-4 h-4 text-[#135D66]" />
+          <h2 className="text-base font-semibold text-[#172121]">Tu cuenta</h2>
         </div>
 
         {!authUser ? (
           <div className="space-y-3">
             <p className="text-xs text-[#52605E] leading-relaxed">
-              {supabaseConfigured && supabaseHost
-                ? `Proyecto conectado (${supabaseHost}). Inicia sesión o crea una cuenta con correo y contraseña para usar Supabase como almacenamiento principal protegido por RLS, conservando LocalStorage como caché offline.`
-                : 'Inicia sesión con correo y contraseña para usar Supabase como almacenamiento principal protegido por políticas RLS, conservando LocalStorage como caché y respaldo offline. Google Sheets sigue funcionando de forma independiente.'}
+              Inicia sesión o crea tu cuenta personal para guardar tu información automáticamente y acceder desde cualquier dispositivo.
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
@@ -496,75 +439,34 @@ export function SettingsView({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-[#F7F8F7] border border-[#EFF2F1] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl bg-[#F7F8F7] border border-[#EFF2F1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-[#172121] truncate">{authUser.email}</p>
                 <p className="text-[11px] text-[#768482]">
-                  {syncState.lastSyncedAt
-                    ? `Última sincronización: ${new Date(syncState.lastSyncedAt).toLocaleTimeString('es-CO', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}`
-                    : 'Supabase activo como fuente principal · Caché local conservado'}
+                  {syncState.status === 'offline'
+                    ? 'Sin conexión. Tus cambios se guardarán automáticamente al reconectar.'
+                    : 'Guardado automático activo en tu cuenta personal.'}
                 </p>
               </div>
-              {migrationMarker?.allVerified && (
-                <span className="text-[11px] font-medium text-[#5E8371] shrink-0">
-                  Migración local verificada ({migrationMarker.totalMigrated} registros)
-                </span>
-              )}
-            </div>
-
-            {syncState.lastError && (
-              <div className="p-3 rounded-xl bg-[#FDF2F2] border border-[#F2DCDC] flex items-start gap-2 text-xs text-[#9F4A4A]">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{syncState.lastError}</span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={manualSyncBusy || syncState.status === 'syncing'}
-                onClick={async () => {
-                  setManualSyncBusy(true);
-                  const res = await onForceSyncCloud();
-                  setManualSyncBusy(false);
-                  if (res.ok) {
-                    showTempActionMessage('Sincronización completa con Supabase verificada.');
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#135D66] text-white text-xs font-medium hover:bg-[#0E4950] disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${manualSyncBusy ? 'animate-spin' : ''}`}
-                />
-                <span>{manualSyncBusy ? 'Sincronizando...' : 'Sincronizar ahora'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenMigrationModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#ECF4F5] text-[#135D66] text-xs font-medium hover:bg-[#DFEEF0] transition-colors cursor-pointer"
-              >
-                <CloudUpload className="w-3.5 h-3.5" />
-                <span>Migrar datos locales a Supabase</span>
-              </button>
-
               <button
                 type="button"
                 onClick={async () => {
                   await onSignOutSupabase();
-                  showTempActionMessage(
-                    'Sesión cerrada. Tu respaldo local continúa disponible en este navegador.'
-                  );
+                  showTempActionMessage('Sesión cerrada.');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E5EAE8] text-xs font-medium text-[#52605E] hover:text-[#172121] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E5EAE8] text-xs font-medium text-[#52605E] hover:text-[#172121] transition-colors shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Cerrar sesión</span>
               </button>
             </div>
+
+            {syncState.status === 'error' && syncState.lastError && (
+              <div className="p-3 rounded-xl bg-[#FDF2F2] border border-[#F2DCDC] flex items-start gap-2 text-xs text-[#9F4A4A]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{syncState.lastError}</span>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -579,14 +481,14 @@ export function SettingsView({
             </h2>
           </div>
           <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-[#F2F5F4] text-[#4E5D5B] w-fit">
-            {storageHealth.provider === 'supabase' ? 'Supabase + caché local' : 'Almacenamiento local'} · Esquema v{storageHealth.schemaVersion} · {sizeKb} KB
+            {sizeKb} KB en respaldo rápido
           </span>
         </div>
 
         <p className="text-xs text-[#52605E] leading-relaxed">
           {authUser
-            ? 'Supabase actúa como fuente principal de tus datos con aislamiento privado por usuario (RLS), mientras LocalStorage conserva una copia local para lectura rápida y respaldo offline. Nunca se guardan claves privadas ni tokens OAuth.'
-            : 'Tus datos permanecen en este navegador a través de una capa desacoplada lista para sincronizar con Supabase en cuanto inicies sesión. Nunca se guardan claves privadas ni tokens OAuth.'}
+            ? 'Todos tus registros se guardan automáticamente en tu cuenta privada con respaldo rápido en este navegador.'
+            : 'Tus registros se guardan en este navegador y se conservarán automáticamente en tu cuenta cuando inicies sesión.'}
         </p>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
